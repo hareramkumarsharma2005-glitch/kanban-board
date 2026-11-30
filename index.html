@@ -110,8 +110,8 @@
   }
   .toolbar-label { font-size: .78rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
   .search-wrap { position: relative; }
-  .search-wrap input {
-    padding: 7px 12px 7px 34px;
+  .search-wrap input[type=text] {
+    padding: 7px 12px 7px 36px;
     border-radius: 8px;
     border: 1px solid var(--border);
     background: var(--surface2);
@@ -121,14 +121,15 @@
     outline: none;
     transition: var(--transition);
   }
-  .search-wrap input:focus { border-color: var(--accent); }
+  .search-wrap input[type=text]:focus { border-color: var(--accent); }
   .search-wrap .search-icon {
     position: absolute;
-    left: 10px;
+    left: 11px;
     top: 50%;
     transform: translateY(-50%);
     color: var(--muted);
     font-size: 14px;
+    pointer-events: none;
   }
   select {
     padding: 7px 12px;
@@ -838,10 +839,33 @@ let checklistItems = [];
 /* ═══════════════════════════════════════════════════════════════════════════
    INIT
 ══════════════════════════════════════════════════════════════════════════════ */
+const syncChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('kanflow_sync') : null;
+if (syncChannel) {
+  syncChannel.onmessage = e => {
+    if (e.data && e.data.type === 'state_update' && e.data.state) {
+      state = e.data.state;
+      try { localStorage.setItem('kanflow_v3', JSON.stringify(state)); } catch(err) {}
+      renderBoard();
+      renderStats();
+      showToast('Synced change from another tab', 'info');
+    }
+  };
+}
+window.addEventListener('storage', e => {
+  if (e.key === 'kanflow_v3' && e.newValue) {
+    try {
+      state = JSON.parse(e.newValue);
+      renderBoard();
+      renderStats();
+    } catch(err) {}
+  }
+});
+
 function init() {
   loadState();
   if (!state.columns.length) seedDemo();
   populateAssigneeFilter();
+  restoreFiltersFromUrl();
   renderBoard();
   renderStats();
 }
@@ -887,8 +911,11 @@ function seedDemo() {
 /* ═══════════════════════════════════════════════════════════════════════════
    PERSIST
 ══════════════════════════════════════════════════════════════════════════════ */
-function saveState() {
+function saveState(broadcast = true) {
   try { localStorage.setItem('kanflow_v3', JSON.stringify(state)); } catch(e) {}
+  if (broadcast && syncChannel) {
+    try { syncChannel.postMessage({ type: 'state_update', state }); } catch(e) {}
+  }
 }
 function loadState() {
   try {
@@ -1421,15 +1448,44 @@ function toggleCardChecklistItem(cardId, idx) {
 /* ═══════════════════════════════════════════════════════════════════════════
    FILTERS & STATS
 ══════════════════════════════════════════════════════════════════════════════ */
+function syncFiltersToUrl() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (filters.search) params.set('q', filters.search); else params.delete('q');
+    if (filters.priority !== 'all') params.set('priority', filters.priority); else params.delete('priority');
+    if (filters.assignee !== 'all') params.set('assignee', filters.assignee); else params.delete('assignee');
+    const qs = params.toString();
+    const nextUrl = window.location.pathname + (qs ? '?' + qs : '') + window.location.hash;
+    window.history.replaceState(null, '', nextUrl);
+  } catch(e) {}
+}
+function restoreFiltersFromUrl() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const q = params.get('q') || '';
+    const priority = params.get('priority') || 'all';
+    const assignee = params.get('assignee') || 'all';
+    filters.search = q;
+    filters.priority = ['all','critical','high','medium','low'].includes(priority) ? priority : 'all';
+    filters.assignee = assignee;
+    document.getElementById('searchInput').value = filters.search;
+    document.getElementById('assigneeFilter').value = filters.assignee;
+    document.querySelectorAll('#priorityFilter .pill').forEach(p => {
+      p.classList.toggle('active', p.dataset.priority === filters.priority);
+    });
+  } catch(e) {}
+}
 function filterCards() {
   filters.search = document.getElementById('searchInput').value;
   filters.assignee = document.getElementById('assigneeFilter').value;
+  syncFiltersToUrl();
   renderBoard();
 }
 function setPriorityFilter(priority, el) {
   filters.priority = priority;
   document.querySelectorAll('#priorityFilter .pill').forEach(p=>p.classList.remove('active'));
   el.classList.add('active');
+  syncFiltersToUrl();
   renderBoard();
 }
 function populateAssigneeFilter() {
