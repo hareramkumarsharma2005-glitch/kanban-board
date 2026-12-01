@@ -1,13 +1,12 @@
-# Dependency directories
 node_modules/
-
-# OS files
+dist/
+backend/dist/
+backend/public/
+backend/data/
+frontend/dist/
+*.db
+*.sqlite
+.env
 .DS_Store
 Thumbs.db
-
-# Editor directories
-.vscode/
-.idea/
-
-# Logs
 *.log
