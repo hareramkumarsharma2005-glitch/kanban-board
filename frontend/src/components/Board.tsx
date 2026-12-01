@@ -1,13 +1,6 @@
-import { useState, type DragEvent } from "react";
+import { useCallback, useMemo, useState, type DragEvent } from "react";
 import { BOARD_COLUMNS, type ColumnStatus, type Task } from "../types";
-import { Column } from "./Column";
-
-type DropTarget = {
-  status: ColumnStatus;
-  index: number;
-  hoverTaskId: string | null;
-  edge: "above" | "below" | null;
-};
+import { Column, type DropTarget } from "./Column";
 
 type Props = {
   allTasks: Task[];
@@ -31,96 +24,139 @@ export function Board({
   const [draggingTask, setDraggingTask] = useState<Task | null>(null);
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
 
-  function handleDragStart(e: DragEvent<HTMLDivElement>, task: Task) {
-    e.dataTransfer.effectAllowed = "move";
-    e.dataTransfer.setData("text/plain", task.id);
-    setDraggingTask(task);
-    onDragStateChange(task.id);
-  }
+  const grouped = useMemo(() => {
+    const allByCol = new Map<ColumnStatus, Task[]>();
+    const filteredByCol = new Map<ColumnStatus, Task[]>();
+    for (const col of BOARD_COLUMNS) {
+      allByCol.set(col, []);
+      filteredByCol.set(col, []);
+    }
+    for (const t of allTasks) {
+      allByCol.get(t.status)?.push(t);
+    }
+    for (const t of filteredTasks) {
+      filteredByCol.get(t.status)?.push(t);
+    }
+    for (const col of BOARD_COLUMNS) {
+      allByCol.get(col)!.sort((a, b) => a.position - b.position);
+      filteredByCol.get(col)!.sort((a, b) => a.position - b.position);
+    }
+    return { allByCol, filteredByCol };
+  }, [allTasks, filteredTasks]);
 
-  function handleDragEnd() {
+  const handleDragStart = useCallback(
+    (e: DragEvent<HTMLDivElement>, task: Task) => {
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", task.id);
+      setDraggingTask(task);
+      onDragStateChange(task.id);
+    },
+    [onDragStateChange]
+  );
+
+  const handleDragEnd = useCallback(() => {
     setDraggingTask(null);
     setDropTarget(null);
     onDragStateChange(null);
-  }
+  }, [onDragStateChange]);
 
-  function handleDragOverColumn(e: DragEvent<HTMLElement>, status: ColumnStatus) {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = "move";
-    if (!draggingTask) return;
+  const handleDragOverColumn = useCallback(
+    (e: DragEvent<HTMLElement>, status: ColumnStatus) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      if (!draggingTask) return;
 
-    // Only default to end of column if pointer isn't over a specific card
-    const target = e.target as HTMLElement;
-    if (!target.closest(".task-card")) {
-      const colAll = allTasks
-        .filter((t) => t.status === status && t.id !== draggingTask.id)
-        .sort((a, b) => a.position - b.position);
+      const target = e.target as HTMLElement;
+      if (target.closest(".task-card")) return;
+
+      // Avoid flicker when passing over the gap between two cards in the same column
+      const colList = e.currentTarget.querySelector(".column-list");
+      const cards = colList ? colList.querySelectorAll(".task-card") : null;
+      if (cards && cards.length > 0) {
+        const lastRect = cards[cards.length - 1].getBoundingClientRect();
+        if (e.clientY <= lastRect.bottom && dropTarget?.status === status) {
+          return;
+        }
+      }
+
+      const colAll = (grouped.allByCol.get(status) ?? []).filter((t) => t.id !== draggingTask.id);
       setDropTarget({
         status,
         index: colAll.length,
         hoverTaskId: null,
         edge: null,
       });
-    }
-  }
+    },
+    [draggingTask, dropTarget?.status, grouped.allByCol]
+  );
 
-  function handleDragOverCard(
-    e: DragEvent<HTMLDivElement>,
-    overTask: Task,
-    _visibleIndex: number
-  ) {
-    e.preventDefault();
-    e.stopPropagation();
-    e.dataTransfer.dropEffect = "move";
-    if (!draggingTask || draggingTask.id === overTask.id) return;
+  const handleDragOverCard = useCallback(
+    (e: DragEvent<HTMLDivElement>, overTask: Task) => {
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = "move";
+      if (!draggingTask || draggingTask.id === overTask.id) return;
 
-    const rect = e.currentTarget.getBoundingClientRect();
-    const isUpperHalf = e.clientY < rect.top + rect.height / 2;
-    const edge: "above" | "below" = isUpperHalf ? "above" : "below";
+      const rect = e.currentTarget.getBoundingClientRect();
+      const isUpperHalf = e.clientY < rect.top + rect.height / 2;
+      const edge: "above" | "below" = isUpperHalf ? "above" : "below";
 
-    // Compute exact canonical index inside full unfiltered column list
-    const fullColWithoutDragged = allTasks
-      .filter((t) => t.status === overTask.status && t.id !== draggingTask.id)
-      .sort((a, b) => a.position - b.position);
-    const overIdx = fullColWithoutDragged.findIndex((t) => t.id === overTask.id);
-    const insertIdx =
-      overIdx === -1
-        ? fullColWithoutDragged.length
-        : isUpperHalf
-          ? overIdx
-          : overIdx + 1;
+      const fullColWithoutDragged = (grouped.allByCol.get(overTask.status) ?? []).filter(
+        (t) => t.id !== draggingTask.id
+      );
+      const overIdx = fullColWithoutDragged.findIndex((t) => t.id === overTask.id);
+      const insertIdx =
+        overIdx === -1
+          ? fullColWithoutDragged.length
+          : isUpperHalf
+            ? overIdx
+            : overIdx + 1;
 
-    setDropTarget({
-      status: overTask.status,
-      index: insertIdx,
-      hoverTaskId: overTask.id,
-      edge,
-    });
-  }
+      setDropTarget({
+        status: overTask.status,
+        index: insertIdx,
+        hoverTaskId: overTask.id,
+        edge,
+      });
+    },
+    [draggingTask, grouped.allByCol]
+  );
 
-  function handleDropColumn(e: DragEvent<HTMLElement>, status: ColumnStatus) {
-    e.preventDefault();
-    const draggedId = draggingTask?.id || e.dataTransfer.getData("text/plain");
-    if (!draggedId) {
+  const handleDropColumn = useCallback(
+    (e: DragEvent<HTMLElement>, status: ColumnStatus) => {
+      e.preventDefault();
+      const draggedId = draggingTask?.id || e.dataTransfer.getData("text/plain");
+      if (!draggedId) {
+        handleDragEnd();
+        return;
+      }
+      const colWithout = (grouped.allByCol.get(status) ?? []).filter((t) => t.id !== draggedId);
+      const finalIndex =
+        dropTarget && dropTarget.status === status ? dropTarget.index : colWithout.length;
+
       handleDragEnd();
-      return;
-    }
-    const colWithout = allTasks.filter((t) => t.status === status && t.id !== draggedId);
-    const finalIndex =
-      dropTarget && dropTarget.status === status ? dropTarget.index : colWithout.length;
+      onMoveTask(draggedId, status, finalIndex);
+    },
+    [draggingTask?.id, dropTarget, grouped.allByCol, handleDragEnd, onMoveTask]
+  );
 
-    handleDragEnd();
-    onMoveTask(draggedId, status, finalIndex);
-  }
+  const handleQuickMove = useCallback(
+    (taskId: string, targetStatus: ColumnStatus, targetPosition: number) => {
+      const colCount = (grouped.allByCol.get(targetStatus) ?? []).filter(
+        (t) => t.id !== taskId
+      ).length;
+      const clamped = Math.max(0, Math.min(targetPosition, colCount));
+      onMoveTask(taskId, targetStatus, clamped);
+    },
+    [grouped.allByCol, onMoveTask]
+  );
 
   return (
     <main className="board-wrap">
       <div className="board-grid">
         {BOARD_COLUMNS.map((status) => {
-          const colFiltered = filteredTasks
-            .filter((t) => t.status === status)
-            .sort((a, b) => a.position - b.position);
-          const totalInColumn = allTasks.filter((t) => t.status === status).length;
+          const colFiltered = grouped.filteredByCol.get(status) ?? [];
+          const totalInColumn = (grouped.allByCol.get(status) ?? []).length;
 
           return (
             <Column
@@ -132,6 +168,7 @@ export function Board({
               draggingTaskId={draggingTask?.id ?? null}
               dropTarget={dropTarget}
               onSelectTask={onSelectTask}
+              onQuickMove={handleQuickMove}
               onAddTask={onAddTask}
               onDragStart={handleDragStart}
               onDragEnd={handleDragEnd}

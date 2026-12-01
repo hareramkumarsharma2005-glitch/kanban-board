@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Board } from "./components/Board";
 import { FilterBar } from "./components/FilterBar";
 import { Header } from "./components/Header";
@@ -15,6 +15,7 @@ export default function App() {
     loading,
     loadError,
     sseStatus,
+    onlineCount,
     simulateFailure,
     setSimulateFailure,
     filters,
@@ -36,6 +37,7 @@ export default function App() {
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [newTaskOpen, setNewTaskOpen] = useState(false);
   const [newTaskStatus, setNewTaskStatus] = useState<ColumnStatus>("Todo");
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const selectedTask = tasks.find((t) => t.id === selectedTaskId) ?? null;
 
@@ -44,10 +46,34 @@ export default function App() {
     setNewTaskOpen(true);
   }
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+      if (isTyping || selectedTaskId || newTaskOpen) return;
+
+      if (e.key === "/") {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      } else if (e.key === "n" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        openNewTask("Todo");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [newTaskOpen, selectedTaskId]);
+
   return (
     <div className="app-shell">
       <Header
         sseStatus={sseStatus}
+        onlineCount={onlineCount}
         simulateFailure={simulateFailure}
         onToggleSimulateFailure={setSimulateFailure}
         onOpenNewTask={openNewTask}
@@ -58,6 +84,7 @@ export default function App() {
         assignees={assignees}
         totalCount={tasks.length}
         visibleCount={filteredTasks.length}
+        searchInputRef={searchInputRef}
         onChange={setFilters}
       />
 

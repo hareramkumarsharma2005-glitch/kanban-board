@@ -116,7 +116,8 @@ export async function deleteTaskApi(
 export function subscribeBoardEvents(
   clientId: string,
   handlers: {
-    onOpen: () => void;
+    onOpen: (meta?: { seq?: number; clientCount?: number }) => void;
+    onPresence: (clientCount: number) => void;
     onError: () => void;
     onEvent: (event: BoardEvent) => void;
   }
@@ -124,8 +125,24 @@ export function subscribeBoardEvents(
   const url = apiUrl(`/api/events?clientId=${encodeURIComponent(clientId)}`);
   const es = new EventSource(url);
 
-  es.addEventListener("connected", () => {
-    handlers.onOpen();
+  es.addEventListener("connected", (e: MessageEvent) => {
+    try {
+      const data = JSON.parse(e.data) as { seq?: number; clientCount?: number };
+      handlers.onOpen({ seq: data.seq, clientCount: data.clientCount });
+    } catch {
+      handlers.onOpen();
+    }
+  });
+
+  es.addEventListener("presence", (e: MessageEvent) => {
+    try {
+      const data = JSON.parse(e.data) as { clientCount?: number };
+      if (typeof data.clientCount === "number") {
+        handlers.onPresence(data.clientCount);
+      }
+    } catch {
+      // ignore malformed presence frame
+    }
   });
 
   es.onopen = () => {

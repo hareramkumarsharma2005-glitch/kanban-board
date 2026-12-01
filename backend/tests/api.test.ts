@@ -43,6 +43,23 @@ test("Kanban API CRUD, drag-reorder, simulated failure, and SSE stream", async (
 
     const connectedChunk = await readUntil("event: connected");
     assert.ok(connectedChunk.includes("tester-2"));
+    assert.ok(connectedChunk.includes('"clientCount":1'));
+
+    // Validation check: empty title -> 400
+    const badCreate = await fetch(`${baseUrl}/api/tasks`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "   ", status: "Todo" }),
+    });
+    assert.equal(badCreate.status, 400);
+
+    // Unknown ID check -> 404
+    const missingPatch = await fetch(`${baseUrl}/api/tasks/nonexistent-id`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Nope" }),
+    });
+    assert.equal(missingPatch.status, 404);
 
     // 3. POST /api/tasks creates task and emits task_created SSE
     const createRes = await fetch(`${baseUrl}/api/tasks`, {
@@ -86,6 +103,24 @@ test("Kanban API CRUD, drag-reorder, simulated failure, and SSE stream", async (
 
     const updatedEvent = await readUntil("event: task_updated");
     assert.ok(updatedEvent.includes("In Progress"));
+
+    // 4b. Reorder within the SAME column (In Progress pos 0 -> pos 2)
+    const reorderRes = await fetch(`${baseUrl}/api/tasks/${createdJson.task.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", "X-Client-Id": "tester-1" },
+      body: JSON.stringify({ status: "In Progress", position: 2 }),
+    });
+    assert.equal(reorderRes.status, 200);
+    const reorderedJson = (await reorderRes.json()) as {
+      task: { id: string; status: string; position: number };
+      affectedTasks: Array<{ id: string; position: number }>;
+    };
+    assert.equal(reorderedJson.task.status, "In Progress");
+    assert.equal(reorderedJson.task.position, 2);
+    assert.deepEqual(
+      reorderedJson.affectedTasks.map((t) => t.position),
+      [0, 1, 2]
+    );
 
     // 5. Simulated API failure returns 503 and leaves SQLite unchanged
     const failRes = await fetch(`${baseUrl}/api/tasks/${createdJson.task.id}`, {

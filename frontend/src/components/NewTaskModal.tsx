@@ -20,6 +20,7 @@ export function NewTaskModal({ open, defaultStatus, onClose, onCreate }: Props) 
   const [assignee, setAssignee] = useState("");
   const [status, setStatus] = useState<ColumnStatus>(defaultStatus);
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -28,6 +29,7 @@ export function NewTaskModal({ open, defaultStatus, onClose, onCreate }: Props) 
       setDescription("");
       setPriority("medium");
       setAssignee("");
+      setSubmitError(null);
     }
   }, [open, defaultStatus]);
 
@@ -46,6 +48,7 @@ export function NewTaskModal({ open, defaultStatus, onClose, onCreate }: Props) 
     e.preventDefault();
     if (!title.trim()) return;
     setSubmitting(true);
+    setSubmitError(null);
     try {
       await onCreate({
         title: title.trim(),
@@ -55,8 +58,8 @@ export function NewTaskModal({ open, defaultStatus, onClose, onCreate }: Props) 
         status,
       });
       onClose();
-    } catch {
-      // rollback & error toast handled in hook
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : "Failed to create task");
     } finally {
       setSubmitting(false);
     }
@@ -78,13 +81,20 @@ export function NewTaskModal({ open, defaultStatus, onClose, onCreate }: Props) 
           </button>
         </div>
 
-        <form className="drawer-form" onSubmit={handleSubmit}>
+        {submitError && (
+          <div className="form-error" role="alert" style={{ marginTop: "12px" }}>
+            <strong>Create rolled back:</strong> {submitError}
+          </div>
+        )}
+
+        <form className="drawer-form" onSubmit={handleSubmit} style={{ marginTop: "12px" }}>
           <label className="field">
             <span>Title *</span>
             <input
               type="text"
               autoFocus
               required
+              maxLength={200}
               placeholder="e.g. Add optimistic rollback test"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
@@ -95,6 +105,7 @@ export function NewTaskModal({ open, defaultStatus, onClose, onCreate }: Props) 
             <span>Description</span>
             <textarea
               rows={3}
+              maxLength={5000}
               placeholder="Describe what needs to be done..."
               value={description}
               onChange={(e) => setDescription(e.target.value)}
@@ -133,6 +144,7 @@ export function NewTaskModal({ open, defaultStatus, onClose, onCreate }: Props) 
             <span>Assignee</span>
             <input
               type="text"
+              maxLength={80}
               placeholder="e.g. Hareram"
               value={assignee}
               onChange={(e) => setAssignee(e.target.value)}

@@ -2,7 +2,7 @@ import type { DragEvent } from "react";
 import type { ColumnStatus, Task } from "../types";
 import { TaskCard } from "./TaskCard";
 
-type DropTarget = {
+export type DropTarget = {
   status: ColumnStatus;
   index: number;
   hoverTaskId: string | null;
@@ -17,11 +17,12 @@ type Props = {
   draggingTaskId: string | null;
   dropTarget: DropTarget | null;
   onSelectTask: (task: Task) => void;
+  onQuickMove: (taskId: string, targetStatus: ColumnStatus, targetPosition: number) => void;
   onAddTask: (status: ColumnStatus) => void;
   onDragStart: (e: DragEvent<HTMLDivElement>, task: Task) => void;
   onDragEnd: () => void;
   onDragOverColumn: (e: DragEvent<HTMLElement>, status: ColumnStatus) => void;
-  onDragOverCard: (e: DragEvent<HTMLDivElement>, task: Task, indexInColumn: number) => void;
+  onDragOverCard: (e: DragEvent<HTMLDivElement>, task: Task) => void;
   onDropColumn: (e: DragEvent<HTMLElement>, status: ColumnStatus) => void;
 };
 
@@ -40,6 +41,7 @@ export function Column({
   draggingTaskId,
   dropTarget,
   onSelectTask,
+  onQuickMove,
   onAddTask,
   onDragStart,
   onDragEnd,
@@ -48,6 +50,8 @@ export function Column({
   onDropColumn,
 }: Props) {
   const isColDropActive = dropTarget?.status === status;
+  const showEndPlaceholder =
+    isColDropActive && dropTarget.hoverTaskId === null && draggingTaskId !== null;
 
   return (
     <section
@@ -70,6 +74,7 @@ export function Column({
           type="button"
           className="col-add-icon"
           title={`Add task to ${status}`}
+          aria-label={`Add task to ${status}`}
           onClick={() => onAddTask(status)}
         >
           +
@@ -77,7 +82,7 @@ export function Column({
       </div>
 
       <div className="column-list">
-        {tasks.length === 0 ? (
+        {tasks.length === 0 && !showEndPlaceholder ? (
           <div className="column-empty">
             {totalInColumn === 0 ? "Drop a task here or add one" : "No matching tasks"}
           </div>
@@ -91,17 +96,22 @@ export function Column({
               <TaskCard
                 key={task.id}
                 task={task}
+                colIndex={idx}
+                colLength={tasks.length}
                 isPending={pendingTaskIds.has(task.id)}
                 isDragging={draggingTaskId === task.id}
                 dropIndicator={indicator}
                 onSelect={onSelectTask}
+                onQuickMove={onQuickMove}
                 onDragStart={onDragStart}
                 onDragEnd={onDragEnd}
-                onDragOverCard={(e, t) => onDragOverCard(e, t, idx)}
+                onDragOverCard={onDragOverCard}
               />
             );
           })
         )}
+
+        {showEndPlaceholder && <div className="drop-placeholder">Drop here</div>}
       </div>
 
       <button

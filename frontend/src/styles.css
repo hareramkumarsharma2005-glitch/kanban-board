@@ -234,7 +234,7 @@ textarea {
 
 .search-box {
   position: relative;
-  width: 240px;
+  width: 245px;
 }
 
 .search-icon {
@@ -250,7 +250,7 @@ textarea {
 
 .search-box input {
   width: 100%;
-  padding: 7px 12px 7px 34px;
+  padding: 7px 30px 7px 34px;
   border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--surface-2);
@@ -260,6 +260,28 @@ textarea {
 
 .search-box input:focus {
   border-color: var(--accent);
+}
+
+.search-clear {
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.75rem;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  display: grid;
+  place-items: center;
+}
+
+.search-clear:hover {
+  background: var(--border);
+  color: var(--text);
 }
 
 .priority-pills {
@@ -537,15 +559,55 @@ textarea {
   place-items: center;
 }
 
-.open-hint {
-  font-size: 0.72rem;
-  color: var(--muted);
+.quick-actions {
+  display: flex;
+  gap: 3px;
   opacity: 0;
-  transition: opacity 0.15s;
+  transition: opacity 0.15s ease;
 }
 
-.task-card:hover .open-hint {
+.task-card:hover .quick-actions,
+.task-card:focus-within .quick-actions {
   opacity: 1;
+}
+
+@media (hover: none) {
+  .quick-actions {
+    opacity: 1;
+  }
+}
+
+.qa-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: 0.12s ease;
+}
+
+.qa-btn:hover {
+  border-color: var(--accent);
+  color: var(--text);
+  background: rgba(99, 102, 241, 0.18);
+}
+
+.drop-placeholder {
+  border: 2px dashed var(--accent);
+  background: rgba(99, 102, 241, 0.08);
+  color: var(--accent);
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-align: center;
+  padding: 14px;
+  border-radius: 9px;
+  pointer-events: none;
 }
 
 /* Drawer & Modal */
@@ -634,6 +696,15 @@ textarea {
   flex-wrap: wrap;
 }
 
+.form-error {
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  color: #fecaca;
+  border-radius: 9px;
+  padding: 10px 12px;
+  font-size: 0.8rem;
+}
+
 .drawer-form {
   display: flex;
   flex-direction: column;
@@ -717,7 +788,7 @@ textarea {
   position: fixed;
   bottom: 20px;
   right: 20px;
-  z-index: 200;
+  z-index: 300;
   display: flex;
   flex-direction: column;
   gap: 8px;

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   BOARD_COLUMNS,
   type ColumnStatus,
@@ -36,16 +36,9 @@ export function TaskDrawer({
   const [assignee, setAssignee] = useState("");
   const [status, setStatus] = useState<ColumnStatus>("Todo");
   const [saving, setSaving] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (task) {
-      setTitle(task.title);
-      setDescription(task.description);
-      setPriority(task.priority);
-      setAssignee(task.assignee);
-      setStatus(task.status);
-    }
-  }, [task?.id, task?.updatedAt]);
+  const prevTaskIdRef = useRef<string | null>(null);
 
   const isDirty = Boolean(
     task &&
@@ -55,6 +48,25 @@ export function TaskDrawer({
         assignee !== task.assignee ||
         status !== task.status)
   );
+
+  useEffect(() => {
+    if (!task) {
+      prevTaskIdRef.current = null;
+      setSubmitError(null);
+      return;
+    }
+    const isNewTaskOpened = prevTaskIdRef.current !== task.id;
+    // Sync form values when opening a task or when remote non-conflicting updates arrive while clean
+    if (isNewTaskOpened || !isDirty) {
+      prevTaskIdRef.current = task.id;
+      setTitle(task.title);
+      setDescription(task.description);
+      setPriority(task.priority);
+      setAssignee(task.assignee);
+      setStatus(task.status);
+      if (isNewTaskOpened) setSubmitError(null);
+    }
+  }, [task?.id, task?.updatedAt]);
 
   useEffect(() => {
     onEditingStateChange(task?.id ?? null, isDirty);
@@ -76,6 +88,7 @@ export function TaskDrawer({
     e.preventDefault();
     if (!task || !title.trim()) return;
     setSaving(true);
+    setSubmitError(null);
     try {
       await onSave(task.id, {
         title: title.trim(),
@@ -85,8 +98,8 @@ export function TaskDrawer({
         status,
       });
       onClose();
-    } catch {
-      // toast & rollback already handled by useBoardSync
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : "Failed to save task");
     } finally {
       setSaving(false);
     }
@@ -95,11 +108,12 @@ export function TaskDrawer({
   async function handleDelete() {
     if (!task) return;
     setSaving(true);
+    setSubmitError(null);
     try {
       await onDelete(task.id);
       onClose();
-    } catch {
-      // toast & rollback handled by useBoardSync
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : "Failed to delete task");
     } finally {
       setSaving(false);
     }
@@ -112,6 +126,7 @@ export function TaskDrawer({
     setPriority(remoteConflictTask.priority);
     setAssignee(remoteConflictTask.assignee);
     setStatus(remoteConflictTask.status);
+    setSubmitError(null);
     onApplyRemote(remoteConflictTask);
   }
 
@@ -158,12 +173,19 @@ export function TaskDrawer({
           </div>
         )}
 
+        {submitError && (
+          <div className="form-error" role="alert">
+            <strong>Save failed (rolled back):</strong> {submitError}
+          </div>
+        )}
+
         <form className="drawer-form" onSubmit={handleSubmit}>
           <label className="field">
             <span>Title</span>
             <input
               type="text"
               required
+              maxLength={200}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
             />
@@ -173,6 +195,7 @@ export function TaskDrawer({
             <span>Description</span>
             <textarea
               rows={4}
+              maxLength={5000}
               placeholder="Add task details, context, or acceptance notes..."
               value={description}
               onChange={(e) => setDescription(e.target.value)}
@@ -211,6 +234,7 @@ export function TaskDrawer({
             <span>Assignee</span>
             <input
               type="text"
+              maxLength={80}
               placeholder="e.g. Hareram"
               value={assignee}
               onChange={(e) => setAssignee(e.target.value)}

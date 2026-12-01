@@ -21,10 +21,20 @@ export class SseHub {
     this.heartbeatTimer.unref();
   }
 
+  private broadcastPresence(): void {
+    const frame = `event: presence\ndata: ${JSON.stringify({
+      clientCount: this.clients.size,
+    })}\n\n`;
+    for (const client of this.clients.values()) {
+      client.res.write(frame);
+    }
+  }
+
   connect(req: Request, res: Response): void {
-    const id = typeof req.query.clientId === "string" && req.query.clientId.trim()
-      ? req.query.clientId.trim()
-      : crypto.randomUUID();
+    const id =
+      typeof req.query.clientId === "string" && req.query.clientId.trim()
+        ? req.query.clientId.trim()
+        : crypto.randomUUID();
 
     res.setHeader("Content-Type", "text/event-stream");
     res.setHeader("Cache-Control", "no-cache, no-transform");
@@ -38,12 +48,16 @@ export class SseHub {
       `event: connected\ndata: ${JSON.stringify({
         clientId: id,
         seq: this.seq,
+        clientCount: this.clients.size,
         timestamp: new Date().toISOString(),
       })}\n\n`
     );
 
+    this.broadcastPresence();
+
     req.on("close", () => {
       this.clients.delete(id);
+      this.broadcastPresence();
     });
   }
 

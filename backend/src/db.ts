@@ -182,13 +182,16 @@ export class TaskDatabase {
 
   private queryTasks(sql: string, params: (string | number)[] = []): Task[] {
     const stmt = this.db.prepare(sql);
-    stmt.bind(params);
-    const results: Task[] = [];
-    while (stmt.step()) {
-      results.push(this.rowToTask(stmt.getAsObject()));
+    try {
+      stmt.bind(params);
+      const results: Task[] = [];
+      while (stmt.step()) {
+        results.push(this.rowToTask(stmt.getAsObject()));
+      }
+      return results;
+    } finally {
+      stmt.free();
     }
-    stmt.free();
-    return results;
   }
 
   getAllTasks(): Task[] {
@@ -231,7 +234,7 @@ export class TaskDatabase {
   }
 
   createTask(input: CreateTaskInput): { task: Task; affectedTasks: Task[] } {
-    const title = typeof input.title === "string" ? input.title.trim() : "";
+    const title = typeof input.title === "string" ? input.title.trim().slice(0, 200) : "";
     if (!title) {
       throw new ValidationError("Task title is required");
     }
@@ -246,7 +249,11 @@ export class TaskDatabase {
       throw new ValidationError(`Invalid priority: ${String(priority)}`);
     }
 
-    const id = input.id && input.id.trim() ? input.id.trim() : crypto.randomUUID();
+    const id = input.id && input.id.trim() ? input.id.trim().slice(0, 100) : crypto.randomUUID();
+    const description =
+      typeof input.description === "string" ? input.description.trim().slice(0, 5000) : "";
+    const assignee =
+      typeof input.assignee === "string" ? input.assignee.trim().slice(0, 80) : "";
     const existingColTasks = this.getTasksByStatus(status);
     const requestedPos =
       typeof input.position === "number" && Number.isFinite(input.position)
@@ -263,9 +270,9 @@ export class TaskDatabase {
         [
           id,
           title,
-          (input.description ?? "").trim(),
+          description,
           priority,
-          (input.assignee ?? "").trim(),
+          assignee,
           status,
           requestedPos,
           now,
@@ -300,10 +307,15 @@ export class TaskDatabase {
       throw new ValidationError(`Invalid priority: ${String(input.priority)}`);
     }
 
-    const nextTitle = input.title !== undefined ? input.title.trim() : existing.title;
-    const nextDescription = input.description !== undefined ? input.description.trim() : existing.description;
+    const nextTitle =
+      input.title !== undefined ? input.title.trim().slice(0, 200) : existing.title;
+    const nextDescription =
+      input.description !== undefined
+        ? input.description.trim().slice(0, 5000)
+        : existing.description;
     const nextPriority: Priority = input.priority ?? existing.priority;
-    const nextAssignee = input.assignee !== undefined ? input.assignee.trim() : existing.assignee;
+    const nextAssignee =
+      input.assignee !== undefined ? input.assignee.trim().slice(0, 80) : existing.assignee;
     const nextStatus: ColumnStatus = input.status ?? existing.status;
     const now = new Date().toISOString();
 

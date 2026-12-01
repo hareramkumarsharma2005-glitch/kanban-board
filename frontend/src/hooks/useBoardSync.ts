@@ -131,6 +131,7 @@ export function useBoardSync() {
   const [sseStatus, setSseStatus] = useState<"connecting" | "connected" | "reconnecting">(
     "connecting"
   );
+  const [onlineCount, setOnlineCount] = useState<number>(1);
   const [simulateFailure, setSimulateFailure] = useState(false);
   const [filters, setFilters] = useState<BoardFilters>(() => readFiltersFromUrl());
   const [pendingTaskIds, setPendingTaskIds] = useState<Set<string>>(new Set());
@@ -144,12 +145,21 @@ export function useBoardSync() {
   const pendingMutationsByTaskRef = useRef<Map<string, Set<string>>>(new Map());
   const seenMutationIdsRef = useRef<Set<string>>(new Set());
   const lastAppliedSeqRef = useRef<number>(0);
+  const wasDisconnectedRef = useRef<boolean>(false);
   const activeDragTaskIdRef = useRef<string | null>(null);
   const editingStateRef = useRef<{ taskId: string | null; isDirty: boolean }>({
     taskId: null,
     isDirty: false,
   });
   const bufferedEventsRef = useRef<BoardEvent[]>([]);
+
+  const trackMutationId = useCallback((mutationId: string) => {
+    const seen = seenMutationIdsRef.current;
+    if (seen.size > 400) {
+      seen.clear();
+    }
+    seen.add(mutationId);
+  }, []);
 
   const pushToast = useCallback((kind: ToastMessage["kind"], text: string) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -294,8 +304,46 @@ export function useBoardSync() {
 
   useEffect(() => {
     const unsubscribe = subscribeBoardEvents(clientIdRef.current, {
-      onOpen: () => setSseStatus("connected"),
-      onError: () => setSseStatus("reconnecting"),
+      onOpen: (meta) => {
+        setSseStatus("connected");
+        if (typeof meta?.clientCount === "number") {
+          setOnlineCount(meta.clientCount);
+        }
+        // Reset sequence baseline if server restarted or reconnected, and reconcile state cleanly
+        if (typeof meta?.seq === "number") {
+          const serverRestarted = meta.seq < lastAppliedSeqRef.current;
+          lastAppliedSeqRef.current = meta.seq;
+          if (wasDisconnectedRef.current || serverRestarted) {
+            wasDisconnectedRef.current = false;
+            fetchBoard()
+              .then((data) => {
+                if (activeDragTaskIdRef.current !== null) return;
+                const editing = editingStateRef.current;
+                setTasks((prev) => {
+                  const serverSorted = sortTasksForBoard(data.tasks);
+                  if (!editing.taskId || !editing.isDirty) return serverSorted;
+                  const localDraftTask = prev.find((t) => t.id === editing.taskId);
+                  if (!localDraftTask) return serverSorted;
+                  const remoteTarget = serverSorted.find((t) => t.id === editing.taskId);
+                  if (remoteTarget && remoteTarget.updatedAt !== localDraftTask.updatedAt) {
+                    setRemoteConflictTask(remoteTarget);
+                  }
+                  return sortTasksForBoard(
+                    serverSorted.map((t) => (t.id === editing.taskId ? localDraftTask : t))
+                  );
+                });
+              })
+              .catch(() => {
+                // ignore background resync failure
+              });
+          }
+        }
+      },
+      onPresence: (count) => setOnlineCount(count),
+      onError: () => {
+        wasDisconnectedRef.current = true;
+        setSseStatus("reconnecting");
+      },
       onEvent: (ev) => applySseEvent(ev, true),
     });
     return unsubscribe;
@@ -335,7 +383,7 @@ export function useBoardSync() {
           ? crypto.randomUUID()
           : `task-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       const mutationId = `mut-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      seenMutationIdsRef.current.add(mutationId);
+      trackMutationId(mutationId);
 
       const snapshot = tasksRef.current;
       const colCount = snapshot.filter((t) => t.status === payload.status).length;
@@ -384,7 +432,7 @@ export function useBoardSync() {
       }
 
       const mutationId = `mut-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      seenMutationIdsRef.current.add(mutationId);
+      trackMutationId(mutationId);
 
       const optimisticNext = computeOptimisticMove(
         snapshot,
@@ -424,7 +472,7 @@ export function useBoardSync() {
       if (!existing) return;
 
       const mutationId = `mut-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      seenMutationIdsRef.current.add(mutationId);
+      trackMutationId(mutationId);
 
       const optimisticStatus = patch.status ?? existing.status;
       const statusChanged = optimisticStatus !== existing.status;
@@ -496,7 +544,7 @@ export function useBoardSync() {
       if (!target) return;
 
       const mutationId = `mut-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      seenMutationIdsRef.current.add(mutationId);
+      trackMutationId(mutationId);
 
       addPendingLock(taskId, mutationId);
       setTasks((prev) => prev.filter((t) => t.id !== taskId));
@@ -552,6 +600,7 @@ export function useBoardSync() {
     loading,
     loadError,
     sseStatus,
+    onlineCount,
     simulateFailure,
     setSimulateFailure,
     filters,

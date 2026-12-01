@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import type { BoardFilters, Priority } from "../types";
 
 type Props = {
@@ -5,6 +6,7 @@ type Props = {
   assignees: string[];
   totalCount: number;
   visibleCount: number;
+  searchInputRef?: RefObject<HTMLInputElement>;
   onChange: (next: BoardFilters) => void;
 };
 
@@ -20,10 +22,16 @@ export function FilterBar({
   assignees,
   totalCount,
   visibleCount,
+  searchInputRef,
   onChange,
 }: Props) {
   const hasFilters =
     filters.q.trim() !== "" || filters.priority !== "all" || filters.assignee !== "all";
+
+  const assigneeList =
+    filters.assignee !== "all" && !assignees.includes(filters.assignee)
+      ? [filters.assignee, ...assignees]
+      : assignees;
 
   return (
     <div className="filter-bar">
@@ -35,12 +43,23 @@ export function FilterBar({
           </svg>
         </span>
         <input
-          type="search"
+          ref={searchInputRef}
+          type="text"
           aria-label="Search tasks by title"
-          placeholder="Search tasks by title..."
+          placeholder="Search tasks by title... (/)"
           value={filters.q}
           onChange={(e) => onChange({ ...filters, q: e.target.value })}
         />
+        {filters.q && (
+          <button
+            type="button"
+            className="search-clear"
+            aria-label="Clear search"
+            onClick={() => onChange({ ...filters, q: "" })}
+          >
+            ✕
+          </button>
+        )}
       </div>
 
       <div className="priority-pills" role="group" aria-label="Filter by priority">
@@ -65,7 +84,7 @@ export function FilterBar({
         onChange={(e) => onChange({ ...filters, assignee: e.target.value })}
       >
         <option value="all">All Assignees</option>
-        {assignees.map((name) => (
+        {assigneeList.map((name) => (
           <option key={name} value={name}>
             {name}
           </option>

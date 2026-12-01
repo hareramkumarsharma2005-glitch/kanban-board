@@ -150,11 +150,27 @@ export async function createKanbanApp(options: AppOptions = {}) {
   });
 
   if (fs.existsSync(publicDir)) {
-    app.use(express.static(publicDir));
+    app.use(
+      "/assets",
+      express.static(path.join(publicDir, "assets"), {
+        maxAge: "365d",
+        immutable: true,
+      })
+    );
+    app.use(
+      express.static(publicDir, {
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith(".html")) {
+            res.setHeader("Cache-Control", "no-cache");
+          }
+        },
+      })
+    );
     app.get("*", (req, res, next) => {
       if (req.path.startsWith("/api/")) return next();
       const indexHtml = path.join(publicDir, "index.html");
       if (fs.existsSync(indexHtml)) {
+        res.setHeader("Cache-Control", "no-cache");
         res.sendFile(indexHtml);
         return;
       }

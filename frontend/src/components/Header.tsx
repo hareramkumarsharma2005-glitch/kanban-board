@@ -2,6 +2,7 @@ import type { ColumnStatus } from "../types";
 
 type Props = {
   sseStatus: "connecting" | "connected" | "reconnecting";
+  onlineCount: number;
   simulateFailure: boolean;
   onToggleSimulateFailure: (next: boolean) => void;
   onOpenNewTask: (status?: ColumnStatus) => void;
@@ -9,13 +10,14 @@ type Props = {
 
 export function Header({
   sseStatus,
+  onlineCount,
   simulateFailure,
   onToggleSimulateFailure,
   onOpenNewTask,
 }: Props) {
   const statusLabel =
     sseStatus === "connected"
-      ? "Live SSE Sync"
+      ? `Live SSE · ${onlineCount} online`
       : sseStatus === "reconnecting"
         ? "Reconnecting..."
         : "Connecting SSE...";
@@ -48,7 +50,12 @@ export function Header({
           <span>Simulate API Failure</span>
         </label>
 
-        <button className="btn btn-primary" type="button" onClick={() => onOpenNewTask("Todo")}>
+        <button
+          className="btn btn-primary"
+          type="button"
+          title="Shortcut: N"
+          onClick={() => onOpenNewTask("Todo")}
+        >
           + New Task
         </button>
       </div>
