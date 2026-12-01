@@ -69,7 +69,12 @@ export default function App() {
           </button>
         </div>
       ) : loading ? (
-        <div className="loading-state">Loading board from API...</div>
+        <div className="loading-state">
+          <p>Loading board from API...</p>
+          <small style={{ color: "var(--muted)" }}>
+            If the free Render backend just woke from sleep, initial load can take ~20–30 seconds.
+          </small>
+        </div>
       ) : (
         <Board
           allTasks={tasks}

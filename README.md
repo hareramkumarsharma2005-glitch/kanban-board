@@ -1,5 +1,8 @@
 # KanFlow — Collaborative Kanban Board
 
+- **Live Full-Stack App (Frontend + Node.js Backend + SSE):** https://collaborative-kanban-board-14qo.onrender.com/
+- **GitHub Pages Frontend (connected to Render backend):** https://hareramkumarsharma2005-glitch.github.io/kanban-board/
+
 A real-time collaborative Kanban board built for the Machine Coding Round brief with **React + TypeScript** on the frontend, **Node.js + Express** on the backend, **SQLite** (`sql.js`) persistence, and **Server-Sent Events (SSE)** for live multi-user updates.
 
 ---
